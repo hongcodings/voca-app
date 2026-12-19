@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" >
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#3347C8"/><stop offset=".5" stop-color="#1B2378"/><stop offset="1" stop-color="#0B1038"/>
+</linearGradient>
+<radialGradient id="glow" cx=".22" cy=".12" r=".75">
+  <stop offset="0" stop-color="#fff" stop-opacity=".17"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6ECF5"/>
+</linearGradient>
+<linearGradient id="sheet" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#FF5F6D"/><stop offset="1" stop-color="#E0122E"/>
+</linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".45" stop-color="#fff" stop-opacity=".22"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="sheet2" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FF4A5C"/><stop offset="1" stop-color="#D80C2A"/>
+</linearGradient>
+<filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="26"/><feOffset dy="30" result="b"/>
+  <feFlood flood-color="#050824" flood-opacity=".55"/><feComposite in2="b" operator="in"/>
+  <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<filter id="softshadow" x="-30%" y="-30%" width="160%" height="170%">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dy="12" result="b"/>
+  <feFlood flood-color="#5A0010" flood-opacity=".35"/><feComposite in2="b" operator="in"/>
+  <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<clipPath id="clip"><path d="M1024.00,512.00 L1023.75,665.32 L1023.01,714.20 L1021.78,749.62 L1020.04,778.30 L1017.81,802.74 L1015.06,824.18 L1011.81,843.33 L1008.04,860.66 L1003.74,876.47 L998.90,890.99 L993.52,904.36 L987.56,916.73 L981.03,928.18 L973.90,938.79 L966.14,948.62 L957.72,957.72 L948.62,966.14 L938.79,973.90 L928.18,981.03 L916.73,987.56 L904.36,993.52 L890.99,998.90 L876.47,1003.74 L860.66,1008.04 L843.33,1011.81 L824.18,1015.06 L802.74,1017.81 L778.30,1020.04 L749.62,1021.78 L714.20,1023.01 L665.32,1023.75 L512.00,1024.00 L358.68,1023.75 L309.80,1023.01 L274.38,1021.78 L245.70,1020.04 L221.26,1017.81 L199.82,1015.06 L180.67,1011.81 L163.34,1008.04 L147.53,1003.74 L133.01,998.90 L119.64,993.52 L107.27,987.56 L95.82,981.03 L85.21,973.90 L75.38,966.14 L66.28,957.72 L57.86,948.62 L50.10,938.79 L42.97,928.18 L36.44,916.73 L30.48,904.36 L25.10,890.99 L20.26,876.47 L15.96,860.66 L12.19,843.33 L8.94,824.18 L6.19,802.74 L3.96,778.30 L2.22,749.62 L0.99,714.20 L0.25,665.32 L0.00,512.00 L0.25,358.68 L0.99,309.80 L2.22,274.38 L3.96,245.70 L6.19,221.26 L8.94,199.82 L12.19,180.67 L15.96,163.34 L20.26,147.53 L25.10,133.01 L30.48,119.64 L36.44,107.27 L42.97,95.82 L50.10,85.21 L57.86,75.38 L66.28,66.28 L75.38,57.86 L85.21,50.10 L95.82,42.97 L107.27,36.44 L119.64,30.48 L133.01,25.10 L147.53,20.26 L163.34,15.96 L180.67,12.19 L199.82,8.94 L221.26,6.19 L245.70,3.96 L274.38,2.22 L309.80,0.99 L358.68,0.25 L512.00,0.00 L665.32,0.25 L714.20,0.99 L749.62,2.22 L778.30,3.96 L802.74,6.19 L824.18,8.94 L843.33,12.19 L860.66,15.96 L876.47,20.26 L890.99,25.10 L904.36,30.48 L916.73,36.44 L928.18,42.97 L938.79,50.10 L948.62,57.86 L957.72,66.28 L966.14,75.38 L973.90,85.21 L981.03,95.82 L987.56,107.27 L993.52,119.64 L998.90,133.01 L1003.74,147.53 L1008.04,163.34 L1011.81,180.67 L1015.06,199.82 L1017.81,221.26 L1020.04,245.70 L1021.78,274.38 L1023.01,309.80 L1023.75,358.68 Z"/></clipPath></defs>
+<g clip-path="url(#clip)">
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <g >
+<g transform="rotate(-6 512 512)">
+  <rect x="242.0" y="195.0" width="540" height="610" rx="76" fill="url(#card)" filter="url(#shadow)"/>
+  <path d="M355 -594H936L937 -449H353ZM514 -66Q514 -36 494.0 -18.0Q474 0 431 0H110Q68 0 47.5 -18.0Q27 -36 27 -66Q27 -88 37.0 -103.0Q47 -118 71 -133L92 -146Q125 -166 144.0 -196.0Q163 -226 185 -299L442 -1130Q460 -1189 455.0 -1216.0Q450 -1243 414 -1260Q386 -1274 374.5 -1291.5Q363 -1309 363 -1334Q363 -1365 384.0 -1382.5Q405 -1400 448 -1400H1088Q1131 -1400 1151.5 -1382.5Q1172 -1365 1172 -1334Q1172 -1307 1159.5 -1290.0Q1147 -1273 1124 -1262Q1099 -1250 1094.5 -1230.0Q1090 -1210 1104 -1166L1382 -285Q1403 -219 1420.0 -188.0Q1437 -157 1464 -144Q1499 -126 1510.5 -109.5Q1522 -93 1522 -66Q1522 -36 1501.5 -18.0Q1481 0 1438 0H909Q865 0 845.0 -18.0Q825 -36 825 -66Q825 -91 837.5 -106.0Q850 -121 876 -133L908 -148Q934 -160 930.5 -180.0Q927 -200 913 -246L617 -1225L659 -1256L371 -324Q355 -273 355.0 -241.5Q355 -210 374.5 -188.5Q394 -167 437 -145L464 -131Q487 -119 500.5 -105.0Q514 -91 514 -66Z" transform="translate(377.02 485.00) scale(0.17429)" fill="#141C47" />
+  <path d="M63 -116C67 -114 72 -114 78 -117C297 -233 472 -429 524 -614L544 -649C547 -655 547 -661 542 -665C529 -673 496 -691 479 -698C473 -701 463 -701 457 -698L418 -679C369 -676 206 -673 169 -673C140 -673 100 -676 69 -681L61 -667C59 -662 60 -659 64 -654C87 -633 121 -610 153 -595C175 -603 214 -610 236 -611C258 -613 338 -614 391 -614C342 -458 216 -280 45 -147C40 -141 41 -137 45 -133ZM728 110C752 42 766 -81 766 -147V-363L923 -367C933 -367 946 -371 952 -378C960 -386 966 -407 964 -430C963 -441 955 -450 943 -453C925 -457 882 -459 853 -458L821 -437L766 -434V-738L771 -799C771 -812 767 -821 756 -826C720 -841 643 -856 596 -858C586 -858 583 -855 581 -851L569 -816C605 -802 636 -780 651 -757V-111C651 -64 656 73 663 110Z" transform="translate(445.49 679.40) scale(0.13223)" fill="#6E0414" fill-opacity="0.7"/>
+  <g transform="rotate(4 512 629.95)">
+    <g filter="url(#softshadow)">
+      <rect x="187.0" y="527.45" width="650" height="205" rx="30" fill="url(#sheet2)" fill-opacity="0.8"/>
+    </g>
+    <clipPath id="sheetclip"><rect x="187.0" y="527.45" width="650" height="205" rx="30"/></clipPath>
+    <g clip-path="url(#sheetclip)">
+      <path d="M330.0 517.45 L486.0 517.45 L421.0 742.45 L265.0 742.45 Z" fill="#fff" fill-opacity=".14"/>
+      <rect x="187.0" y="527.45" width="650" height="8" fill="#fff" fill-opacity=".42"/>
+    </g>
+    <rect x="188.5" y="528.95" width="647" height="202" rx="28.5" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="3"/>
+  </g>
+</g></g>
+</g>
+</svg>

@@ -437,7 +437,8 @@ dialog[open] { animation: rise .24s cubic-bezier(.2,.75,.2,1); }
 .switch input:checked + span { background: var(--ink); }
 .switch input:checked + span::after { transform: translateX(18px); }
 .switch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ver { text-align: center; font-size: 12px; color: var(--ink-faint); margin: 26px 0 8px; }
+.ver { text-align: center; font-size: 12px; color: var(--ink-faint); margin: 30px 0 8px; }
+.ver img { display: block; margin: 0 auto 8px; border-radius: 13px; }
 
 /* ───────── 토스트 ───────── */
 .toast {

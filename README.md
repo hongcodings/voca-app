@@ -24,7 +24,7 @@
 
 ## GitHub Pages에 올리기
 
-1. 이 폴더의 파일을 공개(public) 저장소의 맨 위 폴더에 올립니다.
+1. 이 폴더의 파일을 모두 공개(public) 저장소의 맨 위 폴더에 올립니다. 하위 폴더가 없어서 휴대폰에서도 파일만 골라 올리면 됩니다.
 2. 저장소의 **Settings → Pages**에서 *Source*를 **Deploy from a branch**, 브랜치를 **main / (root)**로 정하고 저장합니다.
 3. 1~2분 뒤 `https://<아이디>.github.io/<저장소이름>/`에서 열립니다.
 
@@ -47,4 +47,4 @@
 | `app.js` | 단어 저장, 목록, 카드, 퀴즈, 설정 |
 | `sw.js` | 오프라인에서도 열리게 파일 저장 |
 | `manifest.webmanifest` | 홈 화면 설치 정보 (이름, 아이콘) |
-| `icons/` | 앱 아이콘 |
+| `icon-*.png`, `apple-touch-icon.png`, `favicon.svg` | 앱 아이콘 |

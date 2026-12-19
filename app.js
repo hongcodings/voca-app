@@ -1,7 +1,7 @@
 'use strict';
 /* 빨간시트 단어장 — 데이터는 이 기기 브라우저(localStorage)에만 저장됩니다. */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const KEY = 'redsheet-voca-v1';
 const KNOWN_STREAK = 3; // 연속으로 이만큼 맞히면 '외운 단어'
 
@@ -738,7 +738,7 @@ function renderSettings() {
       <button type="button" class="action" data-act="resetstats">${ICON.reset}학습 기록만 지우기</button>
       <button type="button" class="action danger" data-act="wipe">${ICON.trash}모든 단어와 기록 지우기</button>
     </div>
-    <p class="ver">빨간시트 단어장 ${APP_VERSION}</p>
+    <p class="ver"><img src="icon-192.png" alt="" width="56" height="56">빨간시트 단어장 ${APP_VERSION}</p>
   </div>`;
 }
 
