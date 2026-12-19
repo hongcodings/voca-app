@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>빨간시트 단어장</title>
+<meta name="description" content="직접 입력한 영단어를 빨간 시트로 가리고 외우는 단어장">
+<meta name="theme-color" content="#F6F8FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111725" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="top-row">
+    <label class="deck-pick">
+      <span class="sr">단어장 고르기</span>
+      <span id="deckName" class="deck-name" aria-hidden="true"></span>
+      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      <select id="deckSelect"></select>
+    </label>
+  </div>
+  <p class="tally" id="tally"></p>
+</header>
+
+<main>
+  <!-- 단어장 -->
+  <section id="view-list" class="view" aria-label="단어장">
+    <div class="tools">
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="단어나 뜻 찾기" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+      </div>
+      <label class="sort-btn" id="sortBtn">
+        <span class="sr">정렬</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M4.5 15.5L8 19l3.5-3.5M16 19V5M12.5 8.5L16 5l3.5 3.5"/></svg>
+        <select id="sort">
+          <option value="old">추가한 순</option>
+          <option value="new">최근 추가 순</option>
+          <option value="abc">ABC 순</option>
+          <option value="shuffle">섞기</option>
+        </select>
+      </label>
+      <button id="sheetToggle" class="sheet-toggle" type="button" aria-pressed="true">
+        <span class="sheet-swatch" aria-hidden="true"></span>
+        <span class="sheet-label">뜻 가리기</span>
+      </button>
+    </div>
+    <div class="filter-row">
+      <div class="filters" id="filters" role="group" aria-label="보기 범위"></div>
+    </div>
+    <ul id="wordList" class="words"></ul>
+    <p id="listHint" class="list-hint" hidden>영단어를 누르면 고칠 수 있고, 가려진 뜻을 누르면 그 단어만 보여요.</p>
+    <div id="listEmpty" class="empty" hidden></div>
+  </section>
+
+  <!-- 암기 카드 -->
+  <section id="view-card" class="view" aria-label="암기 카드" hidden></section>
+
+  <!-- 퀴즈 -->
+  <section id="view-quiz" class="view" aria-label="퀴즈" hidden></section>
+
+  <!-- 설정 -->
+  <section id="view-settings" class="view" aria-label="설정" hidden></section>
+</main>
+
+<button id="fab" class="fab" type="button" aria-label="단어 추가">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<nav class="tabs" aria-label="메뉴">
+  <button type="button" data-tab="list" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5"/><path d="M9 8.5h6"/></svg>
+    <span>단어장</span>
+  </button>
+  <button type="button" data-tab="card">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="13" height="13" rx="2"/><path d="M8 4h10.5a2 2 0 0 1 2 2v10.5"/></svg>
+    <span>암기 카드</span>
+  </button>
+  <button type="button" data-tab="quiz">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.5 2.5 5-5.3"/></svg>
+    <span>퀴즈</span>
+  </button>
+  <button type="button" data-tab="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+    <span>설정</span>
+  </button>
+</nav>
+
+<!-- 단어 추가 / 고치기 -->
+<dialog id="editor" aria-labelledby="edTitle">
+  <form id="edForm" class="sheet" novalidate>
+    <div class="sheet-head">
+      <h2 id="edTitle">단어 추가</h2>
+      <button type="button" class="icon-btn" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="seg" id="edSeg" role="tablist" aria-label="추가 방식">
+      <button type="button" role="tab" data-pane="single" aria-selected="true">한 개씩</button>
+      <button type="button" role="tab" data-pane="bulk" aria-selected="false">여러 개 붙여넣기</button>
+    </div>
+
+    <div id="paneSingle" class="pane">
+      <label class="field">
+        <span>영단어</span>
+        <input id="fEn" lang="en" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="120">
+      </label>
+      <label class="field">
+        <span>뜻</span>
+        <input id="fKo" autocomplete="off" enterkeyhint="done" maxlength="300">
+      </label>
+      <label class="field">
+        <span>메모 <small>(선택)</small></span>
+        <input id="fMemo" autocomplete="off" placeholder="예문, 품사, 헷갈리는 점" maxlength="300">
+      </label>
+      <label class="field">
+        <span>단어장</span>
+        <select id="fDeck"></select>
+      </label>
+      <p id="edMsg" class="ed-msg" aria-live="polite"></p>
+      <div class="actions">
+        <button type="button" id="edDelete" class="btn ghost danger" hidden>삭제</button>
+        <button type="submit" id="edSave" class="btn primary">추가</button>
+      </div>
+    </div>
+
+    <div id="paneBulk" class="pane" hidden>
+      <label class="field">
+        <span>단어 목록</span>
+        <textarea id="fBulk" rows="7" autocomplete="off" autocapitalize="none" spellcheck="false"
+          placeholder="apple 사과&#10;run - 달리다, 운영하다&#10;abandon: 버리다, 포기하다"></textarea>
+      </label>
+      <p class="hint">한 줄에 단어 하나씩, 영단어 다음에 뜻을 쓰세요. 띄어쓰기, 탭, 하이픈(-), 콜론(:) 어느 것으로 나눠도 돼요.</p>
+      <label class="field">
+        <span>단어장</span>
+        <select id="fDeckBulk"></select>
+      </label>
+      <div id="bulkPreview" class="bulk-preview" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" id="bulkAdd" class="btn primary" disabled>추가</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<input id="importFile" type="file" accept=".json,application/json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
