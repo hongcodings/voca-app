@@ -2,7 +2,7 @@
 /* 빨간시트 단어장 — 데이터는 이 기기 브라우저(localStorage)에 저장되고,
    동기화를 켜면 내 GitHub 계정의 비밀 Gist와 서로 맞춰집니다. */
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const KEY = 'redsheet-voca-v1';
 const KNOWN_STREAK = 3; // 연속으로 이만큼 맞히면 '외운 단어'
 const DEFAULT_ID = 'default'; // 기본 단어장은 모든 기기에서 같은 아이디
@@ -858,6 +858,7 @@ function renderSettings() {
       <button type="button" class="action danger" data-act="wipe">${ICON.trash}모든 단어와 기록 지우기</button>
     </div>
     <p class="ver"><img src="icon-192.png" alt="" width="56" height="56">빨간시트 단어장 ${APP_VERSION}</p>
+    <p class="ver-act"><button type="button" class="link" data-act="checkupdate">업데이트 확인</button></p>
   </div>`;
   renderSyncPanel();
 }
@@ -1273,6 +1274,7 @@ $('#view-settings').addEventListener('click', e => {
     case 'newdeck': { const k = newDeck(); if (k) { renderSettings(); toast(`'${k.name}' 단어장을 만들었어요`); } break; }
     case 'export': exportBackup(); break;
     case 'syncnow': syncNow({ manual: true }); break;
+    case 'checkupdate': checkUpdate(); break;
     case 'disconnect': disconnectSync(); break;
     case 'copytoken': copyText(sync.token || '').then(() => toast('토큰을 복사했어요. 내 기기에만 붙여넣으세요.')); break;
     case 'import': $('#importFile').click(); break;
@@ -1336,6 +1338,35 @@ setTab('list');
 setSyncState(sync.token ? (sync.fatal ? 'error' : 'idle') : 'off');
 if (sync.token && !sync.fatal) syncNow();
 
+/* ───────── 새 버전 받기 ───────── */
+let swReg = null;
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* 미리보기 등에서는 무시 */ }); });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(r => { swReg = r; })
+      .catch(() => { /* 미리보기 등에서는 무시 */ });
+  });
+  // 앱을 다시 볼 때마다 새 버전이 있는지 확인
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && swReg) swReg.update().catch(() => {});
+  });
+}
+// 서버의 버전을 직접 확인하고, 다르면 저장해 둔 앱 파일만 지우고 다시 열기 (단어는 그대로)
+async function checkUpdate() {
+  let latest = null;
+  try {
+    const txt = await (await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' })).text();
+    const m = txt.match(/VERSION\s*=\s*'v([\d.]+)'/);
+    latest = m ? m[1] : null;
+  } catch (e) { toast('인터넷에 연결된 상태에서 다시 눌러 주세요'); return; }
+  if (!latest) { toast('서버에서 버전을 확인하지 못했어요'); return; }
+  if (latest === APP_VERSION) { toast(`지금이 최신 버전이에요 (${APP_VERSION})`); return; }
+  toast(`새 버전 ${latest}로 바꿀게요`);
+  try {
+    if (dirty && sync.token) await syncNow();
+    if (swReg) await swReg.update().catch(() => {});
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('redsheet-voca-')).map(k => caches.delete(k)));
+  } catch (e) { /* 무시 */ }
+  setTimeout(() => location.reload(), 700);
 }
