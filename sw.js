@@ -1,6 +1,6 @@
 /* 오프라인에서도 열리도록 앱 파일을 저장해 둡니다.
    앱을 고친 뒤에는 VERSION 숫자를 올려야 휴대폰에 새 버전이 들어갑니다. */
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const CACHE = 'redsheet-voca-' + VERSION;
 const ASSETS = [
   './',

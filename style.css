@@ -73,12 +73,24 @@ main, .top-row, .tally { max-width: 620px; margin-inline: auto; }
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 8px;
   border-bottom: 1px solid var(--line);
 }
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sync-btn {
+  flex: none; position: relative; width: 40px; height: 40px; margin-right: -8px;
+  border: 0; background: none; border-radius: 10px; color: var(--ink-faint);
+  display: grid; place-items: center;
+}
+.sync-btn:active { background: var(--line); }
+.sync-btn.pending, .sync-btn.busy { color: var(--ink-soft); }
+.sync-btn.busy svg { animation: pulse 1s ease-in-out infinite; }
+.sync-btn.error { color: var(--red); }
+.sync-btn.offline { opacity: .7; }
+@keyframes pulse { 50% { opacity: .35; } }
 .deck-pick { position: relative; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 0; border-radius: 8px; }
 .deck-name { font-size: 22px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .deck-pick .chev { width: 20px; height: 20px; color: var(--ink-soft); }
 .deck-pick select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 .deck-pick:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tally { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.tally { margin: 0 auto; font-size: 13px; color: var(--ink-soft); }
 .tally b { color: var(--ink); font-weight: 600; }
 
 .view { padding: 12px 0 24px; }
@@ -411,6 +423,7 @@ dialog[open] { animation: rise .24s cubic-bezier(.2,.75,.2,1); }
 .settings { padding: 0 16px; }
 .settings h2 { font-size: 15px; margin: 22px 0 8px; color: var(--ink-soft); font-weight: 600; }
 .settings h2:first-child { margin-top: 6px; }
+#syncHead { scroll-margin-top: 96px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .panel > * + * { border-top: 1px solid var(--line); }
 .prow { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; min-height: 52px; }
@@ -427,6 +440,22 @@ dialog[open] { animation: rise .24s cubic-bezier(.2,.75,.2,1); }
 .panel > * + .action, .panel > .action + * { border-top: 1px solid var(--line); }
 .settings p.small { font-size: 13px; color: var(--ink-soft); margin: 8px 2px 0; }
 .howto { padding: 14px; font-size: 15px; }
+.howto .lead-in { margin: 0 0 8px; color: var(--ink-soft); font-size: 14px; }
+.howto a { color: var(--focus); font-weight: 600; }
+.token-row { display: flex; gap: 8px; padding: 12px 14px 14px; }
+.token-row input {
+  flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--paper);
+  border-radius: 10px; padding: 10px 12px; font-size: 16px; outline: none;
+}
+.token-row input:focus { border-color: var(--focus); }
+.token-row .btn { min-height: 44px; padding: 8px 16px; }
+.sync-err { margin: 0; padding: 0 14px 14px; color: var(--red); font-size: 14px; }
+.panel .sync-err { border-top: 0; }
+.sync-dot { width: 34px; height: 34px; display: grid; place-items: center; flex: none; color: var(--ink-soft); }
+.sync-dot.error { color: var(--red); }
+.sync-dot.busy svg { animation: pulse 1s ease-in-out infinite; }
+.prow .sub.err { color: var(--red); }
+.prow .link:disabled { opacity: .4; }
 .howto ol { margin: 6px 0 0; padding-left: 1.3em; }
 .howto li + li { margin-top: 4px; }
 .howto b { font-weight: 600; }

@@ -1,9 +1,12 @@
 'use strict';
-/* 빨간시트 단어장 — 데이터는 이 기기 브라우저(localStorage)에만 저장됩니다. */
+/* 빨간시트 단어장 — 데이터는 이 기기 브라우저(localStorage)에 저장되고,
+   동기화를 켜면 내 GitHub 계정의 비밀 Gist와 서로 맞춰집니다. */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const KEY = 'redsheet-voca-v1';
 const KNOWN_STREAK = 3; // 연속으로 이만큼 맞히면 '외운 단어'
+const DEFAULT_ID = 'default'; // 기본 단어장은 모든 기기에서 같은 아이디
+const DEFAULT_NAME = '기본 단어장';
 
 /* ───────── 작은 도구 ───────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -24,16 +27,21 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/></svg>',
+  unlink: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14.5l5-5"/><path d="M11 6.8l1.2-1.2a4 4 0 0 1 5.7 5.7L16.7 12.5"/><path d="M13 17.2l-1.2 1.2a4 4 0 0 1-5.7-5.7l1.2-1.2"/></svg>',
   install: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M12 7.5v7M9 11.5l3 3 3-3"/></svg>',
 };
 const CIRCLED = ['①', '②', '③', '④'];
 
 /* ───────── 저장소 ───────── */
+// 단어: updated = 내용(영단어·뜻·메모·단어장)을 고친 시각, studied = 학습 기록이 바뀐 시각
+// 기기끼리 합칠 때 각각 더 최근 것을 택해요. delW / delD 는 지운 단어·단어장의 '지움 표시'.
+const byCreated = (a, b) => (a.created - b.created) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 function freshDB() {
   return {
-    v: 1,
-    decks: [{ id: uid(), name: '기본 단어장', created: Date.now() }],
+    v: 2,
+    decks: [{ id: DEFAULT_ID, name: DEFAULT_NAME, created: Date.now(), updated: 0 }],
     words: [],
+    delW: {}, delD: {},
     settings: {
       deck: 'all', lastDeck: null, hide: true, sort: 'old', filter: 'all',
       autoSpeak: false, range: 'todo', dir: 'en2ko', count: 20,
@@ -42,18 +50,106 @@ function freshDB() {
 }
 function migrate(d) {
   if (!d || !Array.isArray(d.decks) || !Array.isArray(d.words)) return freshDB();
-  d.settings = Object.assign(freshDB().settings, d.settings || {});
-  if (!d.decks.length) d.decks.push({ id: uid(), name: '기본 단어장', created: Date.now() });
-  const ids = new Set(d.decks.map(k => k.id));
-  d.words = d.words.filter(w => w && w.en && w.ko).map(w => ({
-    id: w.id || uid(), deck: ids.has(w.deck) ? w.deck : d.decks[0].id,
-    en: String(w.en), ko: String(w.ko), memo: String(w.memo || ''),
-    created: +w.created || Date.now(),
-    right: w.right | 0, wrong: w.wrong | 0, streak: w.streak | 0,
-    last: w.last === 'right' || w.last === 'wrong' ? w.last : null,
+  const out = { v: 2 };
+  out.settings = Object.assign(freshDB().settings, d.settings || {});
+  const tomb = o => {
+    const r = {};
+    if (o && typeof o === 'object') for (const [k, t] of Object.entries(o)) if (+t > 0) r[k] = +t;
+    return r;
+  };
+  out.delW = tomb(d.delW); out.delD = tomb(d.delD);
+  out.decks = d.decks.filter(k => k && k.id).map(k => ({
+    id: String(k.id), name: String(k.name || '단어장').slice(0, 40), created: +k.created || 1,
+    updated: k.updated != null ? (+k.updated || 0) : (k.name === DEFAULT_NAME ? 0 : (+k.created || 1)),
   }));
+  const words = d.words.filter(w => w && w.en && w.ko).map(w => {
+    const right = w.right | 0, wrong = w.wrong | 0;
+    return {
+      id: String(w.id || uid()), deck: String(w.deck || ''),
+      en: String(w.en), ko: String(w.ko), memo: String(w.memo || ''),
+      created: +w.created || 1, updated: +w.updated || +w.created || 1,
+      right, wrong, streak: w.streak | 0,
+      last: w.last === 'right' || w.last === 'wrong' ? w.last : null,
+      studied: +w.studied || ((right + wrong) ? (+w.created || 1) : 0),
+    };
+  });
+  // 예전 버전의 기본 단어장(무작위 아이디)을 모든 기기가 같은 아이디로 맞추기
+  if (!out.decks.some(k => k.id === DEFAULT_ID)) {
+    const k = out.decks.filter(x => x.name === DEFAULT_NAME).sort(byCreated)[0];
+    if (k) {
+      const old = k.id; k.id = DEFAULT_ID;
+      words.forEach(w => { if (w.deck === old) w.deck = DEFAULT_ID; });
+      if (out.settings.deck === old) out.settings.deck = DEFAULT_ID;
+      if (out.settings.lastDeck === old) out.settings.lastDeck = DEFAULT_ID;
+    }
+  }
+  out.words = words;
+  return normalize(out);
+}
+function normalize(d) {
+  // 지움 표시가 더 최근이면 지운 것으로
+  d.words = d.words.filter(w => !(d.delW[w.id] >= w.updated));
+  d.decks = d.decks.filter(k => !(d.delD[k.id] >= k.updated));
+  // 같은 아이디 중복 정리
+  const seenW = new Set(); d.words = d.words.filter(w => !seenW.has(w.id) && seenW.add(w.id));
+  const seenD = new Set(); d.decks = d.decks.filter(k => !seenD.has(k.id) && seenD.add(k.id));
+  d.decks.sort(byCreated);
+  // 손대지 않은 빈 기본 단어장은 다른 단어장이 있으면 숨기기 (기기마다 생긴 기본 단어장이 겹치지 않게)
+  const used = new Set(d.words.map(w => w.deck));
+  if (d.decks.length > 1) d.decks = d.decks.filter(k => !(k.id === DEFAULT_ID && k.updated === 0 && !used.has(k.id)));
+  if (!d.decks.length) d.decks.push({ id: DEFAULT_ID, name: DEFAULT_NAME, created: Date.now(), updated: Date.now() });
+  const ids = new Set(d.decks.map(k => k.id));
+  d.words.forEach(w => { if (!ids.has(w.deck)) w.deck = d.decks[0].id; });
+  d.words.sort(byCreated);
+  // 1년도 더 된 지움 표시는 정리
+  const cutoff = Date.now() - 400 * 864e5;
+  for (const m of [d.delW, d.delD]) for (const k of Object.keys(m)) if (m[k] < cutoff) delete m[k];
   if (d.settings.deck !== 'all' && !ids.has(d.settings.deck)) d.settings.deck = 'all';
+  if (d.settings.lastDeck && !ids.has(d.settings.lastDeck)) d.settings.lastDeck = null;
   return d;
+}
+// 기기끼리 주고받는 부분만 (설정 제외), 항상 같은 순서로
+function syncPart(d) {
+  const sortObj = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
+  return {
+    decks: d.decks.map(k => ({ id: k.id, name: k.name, created: k.created, updated: k.updated })).sort(byCreated),
+    words: d.words.map(w => ({
+      id: w.id, deck: w.deck, en: w.en, ko: w.ko, memo: w.memo, created: w.created, updated: w.updated,
+      right: w.right, wrong: w.wrong, streak: w.streak, last: w.last, studied: w.studied,
+    })).sort(byCreated),
+    delW: sortObj(d.delW), delD: sortObj(d.delD),
+  };
+}
+const CONTENT_F = ['deck', 'en', 'ko', 'memo', 'updated'];
+const STATS_F = ['right', 'wrong', 'streak', 'last', 'studied'];
+const DECK_F = ['name', 'updated'];
+function newer(x, y, ts, fields) {
+  const tx = x[ts] || 0, ty = y[ts] || 0;
+  if (tx !== ty) return ty > tx ? y : x;
+  return JSON.stringify(fields.map(f => y[f])) > JSON.stringify(fields.map(f => x[f])) ? y : x; // 동점이면 어느 기기에서나 같은 쪽
+}
+function mergeData(a, b) {
+  const delW = { ...a.delW }, delD = { ...a.delD };
+  for (const [k, t] of Object.entries(b.delW || {})) delW[k] = Math.max(delW[k] || 0, t);
+  for (const [k, t] of Object.entries(b.delD || {})) delD[k] = Math.max(delD[k] || 0, t);
+  const wm = new Map();
+  for (const w of [...a.words, ...b.words]) {
+    const cur = wm.get(w.id);
+    if (!cur) { wm.set(w.id, { ...w }); continue; }
+    const c = newer(cur, w, 'updated', CONTENT_F), st = newer(cur, w, 'studied', STATS_F);
+    const m = { ...cur, created: Math.min(cur.created, w.created) };
+    CONTENT_F.forEach(f => { m[f] = c[f]; });
+    STATS_F.forEach(f => { m[f] = st[f]; });
+    wm.set(w.id, m);
+  }
+  const dm = new Map();
+  for (const k of [...a.decks, ...b.decks]) {
+    const cur = dm.get(k.id);
+    if (!cur) { dm.set(k.id, { ...k }); continue; }
+    const n = newer(cur, k, 'updated', DECK_F);
+    dm.set(k.id, { ...cur, name: n.name, updated: n.updated, created: Math.min(cur.created, k.created) });
+  }
+  return { decks: [...dm.values()], words: [...wm.values()], delW, delD };
 }
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return migrate(JSON.parse(raw)); } catch (e) { /* 무시 */ }
@@ -61,9 +157,15 @@ function load() {
 }
 let db = load();
 const S = () => db.settings;
+// 화면 설정만 바뀔 때
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
   catch (e) { toast('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'); }
+}
+// 단어·단어장·학습 기록이 바뀔 때: 저장하고 다른 기기에도 보내기
+function commit() {
+  save();
+  markDirty();
 }
 let persistAsked = false;
 function askPersist() {
@@ -92,7 +194,8 @@ function record(id, ok) {
   const w = wordById(id); if (!w) return;
   if (ok) { w.right++; w.streak++; w.last = 'right'; }
   else { w.wrong++; w.streak = 0; w.last = 'wrong'; }
-  save();
+  w.studied = Date.now();
+  commit();
 }
 
 /* ───────── 발음(TTS) ───────── */
@@ -162,8 +265,8 @@ function renderHeader() {
 function newDeck() {
   const name = (prompt('새 단어장 이름', `단어장 ${db.decks.length + 1}`) || '').trim();
   if (!name) return null;
-  const k = { id: uid(), name: name.slice(0, 40), created: Date.now() };
-  db.decks.push(k); save();
+  const k = { id: uid(), name: name.slice(0, 40), created: Date.now(), updated: Date.now() };
+  db.decks.push(k); commit();
   return k;
 }
 
@@ -291,11 +394,11 @@ function addSamples() {
   const deck = defaultDeckId();
   const now = Date.now();
   SAMPLE.forEach(([en, ko], i) => db.words.push(newWord({ en, ko, deck, created: now + i })));
-  save(); renderList();
+  commit(); renderList();
   toast('예시 단어 12개를 넣었어요. 설정에서 언제든 지울 수 있어요.');
 }
 function newWord({ en, ko, memo = '', deck, created = Date.now() }) {
-  return { id: uid(), deck, en, ko, memo, created, right: 0, wrong: 0, streak: 0, last: null };
+  return { id: uid(), deck, en, ko, memo, created, updated: Date.now(), right: 0, wrong: 0, streak: 0, last: null, studied: 0 };
 }
 
 /* ───────── 단어 추가/고치기 ───────── */
@@ -304,12 +407,13 @@ const ed = {
   en: $('#fEn'), ko: $('#fKo'), memo: $('#fMemo'), deck: $('#fDeck'), msg: $('#edMsg'),
   save: $('#edSave'), del: $('#edDelete'), bulk: $('#fBulk'), deckBulk: $('#fDeckBulk'),
   preview: $('#bulkPreview'), bulkAdd: $('#bulkAdd'),
-  editing: null, added: 0,
+  editingId: null, added: 0,
+  get editing() { return this.editingId ? wordById(this.editingId) : null; },
 };
 function deckOptions(sel) { return db.decks.map(k => `<option value="${esc(k.id)}"${k.id === sel ? ' selected' : ''}>${esc(k.name)}</option>`).join(''); }
 
 function openEditor({ id = null, pane = 'single' } = {}) {
-  ed.editing = id ? wordById(id) : null;
+  ed.editingId = id && wordById(id) ? id : null;
   ed.added = 0;
   const w = ed.editing;
   ed.title.textContent = w ? '단어 고치기' : '단어 추가';
@@ -354,9 +458,14 @@ function submitSingle() {
     (!en ? ed.en : ed.ko).focus();
     return;
   }
-  if (ed.editing) {
-    Object.assign(ed.editing, { en, ko, memo, deck });
-    save(); closeEditor(); renderList();
+  if (ed.editingId) {
+    const w = ed.editing;
+    if (!w) { closeEditor(); toast('다른 기기에서 지운 단어예요'); renderList(); return; }
+    if (w.en !== en || w.ko !== ko || w.memo !== memo || w.deck !== deck) {
+      Object.assign(w, { en, ko, memo, deck, updated: Date.now() });
+      commit();
+    }
+    closeEditor(); renderList();
     toast('저장했어요');
     return;
   }
@@ -364,7 +473,7 @@ function submitSingle() {
   if (dup && !confirm(`'${dup.en}'은(는) 이미 이 단어장에 있어요 (뜻: ${dup.ko}).\n그래도 추가할까요?`)) return;
   db.words.push(newWord({ en, ko, memo, deck }));
   S().lastDeck = deck;
-  save(); askPersist();
+  commit(); askPersist();
   ed.added++;
   setMsg(`'${en}' 추가했어요${ed.added > 1 ? ` (이번에 ${ed.added}개)` : ''}. 다음 단어를 적으세요.`);
   ed.en.value = ''; ed.ko.value = ''; ed.memo.value = '';
@@ -375,10 +484,15 @@ function submitSingle() {
 function deleteEditing() {
   const w = ed.editing; if (!w) return;
   if (!confirm(`'${w.en}'을(를) 지울까요?`)) return;
-  const idx = db.words.indexOf(w);
-  db.words.splice(idx, 1);
-  save(); closeEditor(); renderList();
-  toast(`'${w.en}' 지웠어요`, { label: '되돌리기', fn: () => { db.words.splice(Math.min(idx, db.words.length), 0, w); save(); renderList(); } });
+  db.words = db.words.filter(x => x.id !== w.id);
+  db.delW[w.id] = Date.now();
+  commit(); closeEditor(); renderList();
+  toast(`'${w.en}' 지웠어요`, { label: '되돌리기', fn: () => {
+    delete db.delW[w.id];
+    w.updated = Date.now();
+    if (!wordById(w.id)) { db.words.push(w); db.words.sort(byCreated); }
+    commit(); renderList();
+  } });
 }
 
 /* 여러 줄 붙여넣기 해석 */
@@ -439,7 +553,7 @@ function submitBulk() {
     added++;
   });
   S().lastDeck = deck;
-  save(); askPersist(); closeEditor(); renderList();
+  commit(); askPersist(); closeEditor(); renderList();
   toast(`${added}개 추가했어요${dup ? ` (이미 있는 ${dup}개는 건너뜀)` : ''}`);
 }
 
@@ -699,6 +813,9 @@ function renderSettings() {
       <button type="button" class="action" data-act="newdeck">${ICON.plus}새 단어장 만들기</button>
     </div>
 
+    <h2 id="syncHead">PC·휴대폰 동기화</h2>
+    <div id="syncPanel"></div>
+
     <h2>학습</h2>
     <div class="panel">
       ${TTS ? `<label class="prow"><div class="grow"><div class="name">발음 자동으로 듣기</div><div class="sub">카드와 퀴즈에서 영단어가 나오면 읽어 줘요</div></div>
@@ -713,7 +830,9 @@ function renderSettings() {
       <button type="button" class="action" data-act="import">${ICON.upload}백업 파일 불러오기</button>
       <button type="button" class="action" data-act="copyall">${ICON.copy}단어 목록 글자로 복사</button>
     </div>
-    <p class="small">단어는 이 휴대폰의 Firefox 안에만 저장돼요. 브라우저 데이터를 지우면 사라지니, 가끔 백업 파일을 저장해 두세요. 복사한 목록은 다른 기기의 '여러 개 붙여넣기'에 그대로 붙여넣을 수 있어요.</p>
+    <p class="small">${sync.token
+      ? '동기화를 켜 둬서 단어가 GitHub에도 저장돼요. 그래도 가끔 백업 파일을 저장해 두면 안심이에요.'
+      : '동기화를 켜지 않으면 단어는 이 기기의 브라우저 안에만 저장돼요. 브라우저 데이터를 지우면 사라지니, 가끔 백업 파일을 저장해 두세요.'} 복사한 목록은 다른 기기의 '여러 개 붙여넣기'에 그대로 붙여넣을 수 있어요.</p>
 
     <h2>홈 화면에 설치</h2>
     <div class="panel">
@@ -740,6 +859,7 @@ function renderSettings() {
     </div>
     <p class="ver"><img src="icon-192.png" alt="" width="56" height="56">빨간시트 단어장 ${APP_VERSION}</p>
   </div>`;
+  renderSyncPanel();
 }
 
 function exportBackup() {
@@ -759,13 +879,11 @@ function importBackup(file) {
     let d;
     try { d = JSON.parse(fr.result); } catch (e) { toast('이 파일은 단어장 백업 파일이 아니에요'); return; }
     if (!d || !Array.isArray(d.words) || !Array.isArray(d.decks)) { toast('이 파일은 단어장 백업 파일이 아니에요'); return; }
-    const inc = migrate(JSON.parse(JSON.stringify(d)));
-    const deckIds = new Set(db.decks.map(k => k.id));
-    inc.decks.forEach(k => { if (!deckIds.has(k.id)) { db.decks.push(k); deckIds.add(k.id); } });
-    const wordIds = new Set(db.words.map(w => w.id));
-    let added = 0;
-    inc.words.forEach(w => { if (!wordIds.has(w.id)) { db.words.push(w); wordIds.add(w.id); added++; } });
-    save(); renderSettings(); renderHeader();
+    const inc = migrate(JSON.parse(JSON.stringify({ ...d, settings: db.settings })));
+    const before = db.words.length;
+    db = normalize({ v: 2, settings: db.settings, ...mergeData(syncPart(db), syncPart(inc)) });
+    const added = Math.max(0, db.words.length - before);
+    commit(); renderSettings(); renderHeader();
     toast(added ? `단어 ${added}개를 불러왔어요` : '새로 불러올 단어가 없어요. 이미 모두 있어요.');
   };
   fr.readAsText(file);
@@ -773,7 +891,10 @@ function importBackup(file) {
 async function copyAll() {
   const ws = scopeWords();
   if (!ws.length) { toast('복사할 단어가 없어요'); return; }
-  const text = ws.map(w => `${w.en}\t${w.ko}`).join('\n');
+  await copyText(ws.map(w => `${w.en}\t${w.ko}`).join('\n'));
+  toast(`단어 ${ws.length}개를 복사했어요`);
+}
+async function copyText(text) {
   try { await navigator.clipboard.writeText(text); }
   catch (e) {
     const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -781,7 +902,261 @@ async function copyAll() {
     try { document.execCommand('copy'); } catch (e2) { /* 무시 */ }
     ta.remove();
   }
-  toast(`단어 ${ws.length}개를 복사했어요`);
+}
+
+/* ───────── PC·휴대폰 동기화 (GitHub 비밀 Gist) ───────── */
+const SYNC_KEY = 'redsheet-voca-sync';         // 토큰은 이 기기에만, 백업 파일에도 안 들어가요
+const GIST_FILE = 'redsheet-voca-sync.json';
+const GIST_DESC = '빨간시트 단어장 동기화 데이터 (지우면 동기화가 끊겨요)';
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=' + encodeURIComponent('빨간시트 단어장 동기화');
+let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } })();
+const saveSync = () => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { /* 무시 */ } };
+let syncState = 'off', syncTimer = null, syncRunning = null, syncAgain = false, dirty = false;
+let connecting = false, connectMsg = '';
+
+const SYNC_ICON = {
+  cloud: '<path d="M7.2 18.5h9.9a4.1 4.1 0 0 0 .7-8.15 5.6 5.6 0 0 0-10.7-1.4A4.8 4.8 0 0 0 7.2 18.5z"/>',
+  idle: '<path d="M9.6 13.9l1.9 1.9 3.4-3.7"/>',
+  up: '<path d="M12 16.2v-4.6M10 13.4l2-2 2 2"/>',
+  off: '<path d="M4 4.5l16 15"/>',
+  error: '<path d="M12 11v3.2M12 16.4v.1"/>',
+};
+const syncIconSVG = st => `<svg viewBox="0 0 24 24" aria-hidden="true">${SYNC_ICON.cloud}${SYNC_ICON[st === 'busy' || st === 'pending' ? 'up' : st === 'offline' ? 'off' : st === 'error' ? 'error' : 'idle']}</svg>`;
+
+function relTime(t) {
+  if (!t) return '아직 안 했어요';
+  const s = (Date.now() - t) / 1000;
+  if (s < 45) return '방금';
+  if (s < 3600) return `${Math.round(s / 60)}분 전`;
+  if (s < 86400) return `${Math.round(s / 3600)}시간 전`;
+  const d = new Date(t);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function syncStatusText() {
+  if (syncState === 'busy') return '동기화하는 중…';
+  if (syncState === 'error') return sync.err || '동기화하지 못했어요.';
+  if (syncState === 'offline') return '인터넷에 연결되면 동기화할게요.';
+  if (syncState === 'pending') return '고친 내용을 곧 올려요.';
+  return `마지막 동기화: ${relTime(sync.lastSync)}`;
+}
+function setSyncState(st) {
+  syncState = sync.token ? st : 'off';
+  const b = $('#syncBtn');
+  b.hidden = syncState === 'off';
+  if (b.hidden) return;
+  b.className = 'sync-btn ' + syncState;
+  b.innerHTML = syncIconSVG(syncState);
+  const label = '동기화: ' + syncStatusText();
+  b.title = label; b.setAttribute('aria-label', label);
+  if (tab === 'settings') renderSyncPanel();
+}
+function markDirty() {
+  if (!sync.token) return;
+  dirty = true;
+  if (syncState !== 'busy' && syncState !== 'error') setSyncState(navigator.onLine ? 'pending' : 'offline');
+  scheduleSync(2500);
+}
+function scheduleSync(ms) {
+  if (!sync.token || sync.fatal) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncNow(); }, ms);
+}
+
+function syncError(e) {
+  if (e && e.status === 401) return { msg: '토큰이 맞지 않거나 만료됐어요. 새 토큰을 만들어 다시 연결해 주세요.', fatal: true };
+  if (e && e.scope) return { msg: "이 토큰에는 Gist 권한이 없어요. 'gist'에 체크해서 토큰을 다시 만들어 주세요.", fatal: true };
+  if (e && e.rate) return { msg: 'GitHub 요청 한도를 넘었어요. 잠시 뒤에 다시 시도해 주세요.' };
+  if (e && e.parse) return { msg: 'GitHub에 저장된 동기화 데이터를 읽지 못했어요. Gist 파일이 손상됐을 수 있어요.' };
+  if (e && e.status) return { msg: `GitHub에서 오류가 났어요 (${e.status}). 잠시 뒤에 다시 시도해 주세요.` };
+  return { msg: '인터넷에 연결되지 않아 동기화하지 못했어요.', offline: true };
+}
+
+async function gh(path, opts = {}) {
+  let res;
+  try {
+    res = await fetch('https://api.github.com' + path, {
+      method: opts.method || 'GET', cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + sync.token,
+        ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch (e) { throw { network: true }; }
+  if (!res.ok) {
+    const err = { status: res.status };
+    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') err.rate = true;
+    throw err;
+  }
+  return res.status === 204 ? null : res.json();
+}
+const serialize = () => JSON.stringify({ app: 'redsheet-voca', v: 2, savedAt: new Date().toISOString(), ...syncPart(db) });
+
+// 내 Gist 중에서 단어장 파일을 찾고, 없으면 비밀 Gist를 새로 만들어요
+async function ensureGist() {
+  if (sync.gistId) return;
+  try {
+    let found = null;
+    for (let page = 1; page <= 10 && !found; page++) {
+      const list = await gh(`/gists?per_page=100&page=${page}`);
+      found = list.find(g => g.files && g.files[GIST_FILE]);
+      if (list.length < 100) break;
+    }
+    if (found) sync.gistId = found.id;
+    else {
+      const g = await gh('/gists', { method: 'POST', body: { description: GIST_DESC, public: false, files: { [GIST_FILE]: { content: serialize() } } } });
+      sync.gistId = g.id;
+    }
+  } catch (e) {
+    if (e.status === 403 && !e.rate) e.scope = true;
+    if (e.status === 404 || e.status === 422) e.scope = true;
+    throw e;
+  }
+  saveSync();
+}
+
+async function syncNow({ manual = false } = {}) {
+  if (!sync.token) return false;
+  if (syncRunning) { syncAgain = true; return syncRunning; }
+  clearTimeout(syncTimer);
+  if (!navigator.onLine) { setSyncState('offline'); if (manual) toast('인터넷에 연결되면 동기화할게요'); return false; }
+  setSyncState('busy');
+  let ok = false;
+  syncRunning = (async () => {
+    try {
+      await ensureGist();
+      let remote = null;
+      try {
+        const g = await gh('/gists/' + sync.gistId);
+        const f = g.files && g.files[GIST_FILE];
+        if (f) {
+          let text = f.content;
+          if (f.truncated && f.raw_url) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text();
+          try { remote = JSON.parse(text); } catch (e) { throw { parse: true }; }
+          if (!remote || !Array.isArray(remote.words) || !Array.isArray(remote.decks)) throw { parse: true };
+        }
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        sync.gistId = null; saveSync(); // Gist가 지워졌으면 새로 만들기
+        await ensureGist();
+      }
+      dirty = false;
+      const before = JSON.stringify(syncPart(db));
+      let remoteCanon = null;
+      if (remote) {
+        const r = syncPart(migrate({ ...remote, settings: { ...db.settings } }));
+        remoteCanon = JSON.stringify(r);
+        db = normalize({ v: 2, settings: db.settings, ...mergeData(syncPart(db), r) });
+        save();
+      }
+      const after = JSON.stringify(syncPart(db));
+      if (after !== remoteCanon) {
+        await gh('/gists/' + sync.gistId, { method: 'PATCH', body: { files: { [GIST_FILE]: { content: serialize() } } } });
+      }
+      sync.lastSync = Date.now(); sync.err = null; sync.fatal = false; saveSync();
+      ok = true;
+      setSyncState(dirty ? 'pending' : 'idle');
+      if (before !== after) afterRemoteChange();
+      if (manual) toast(before !== after ? '다른 기기에서 바뀐 내용을 받아왔어요' : '동기화했어요');
+    } catch (e) {
+      const info = syncError(e);
+      sync.err = info.offline ? null : info.msg;
+      sync.fatal = !!info.fatal;
+      saveSync();
+      setSyncState(info.offline ? 'offline' : 'error');
+      if (manual) toast(info.msg);
+    } finally {
+      syncRunning = null;
+      if (ok && (syncAgain || dirty)) { syncAgain = false; scheduleSync(800); }
+      syncAgain = false;
+    }
+    return ok;
+  })();
+  return syncRunning;
+}
+
+// 다른 기기에서 받아온 내용을 화면에 반영 (지금 하고 있는 일은 방해하지 않게)
+function afterRemoteChange() {
+  renderHeader();
+  if (tab === 'list') renderList();
+  else if ((tab === 'card' || tab === 'quiz') && !session) renderSetup(tab);
+  else if (tab === 'settings') {
+    const a = document.activeElement;
+    if (!(a && a.closest && a.closest('#view-settings input'))) renderSettings();
+  }
+}
+
+async function connectSync(token) {
+  token = String(token || '').trim();
+  if (!token) { connectMsg = '토큰을 붙여넣어 주세요.'; renderSyncPanel(); return; }
+  if (!navigator.onLine) { connectMsg = '인터넷에 연결된 상태에서 연결해 주세요.'; renderSyncPanel(); return; }
+  const prev = sync;
+  sync = { token };
+  connecting = true; connectMsg = ''; renderSyncPanel();
+  try {
+    const u = await gh('/user');
+    sync.login = u.login;
+    await ensureGist();
+    saveSync();
+    connecting = false;
+    const ok = await syncNow();
+    toast(ok ? `@${sync.login} 계정으로 동기화를 켰어요` : '연결은 됐지만 아직 동기화하지 못했어요');
+  } catch (e) {
+    sync = prev && prev.token ? prev : {};
+    saveSync();
+    connectMsg = syncError(e).msg;
+  } finally {
+    connecting = false;
+    setSyncState(sync.token ? (sync.err ? 'error' : syncState === 'busy' ? 'idle' : syncState) : 'off');
+    if (tab === 'settings') renderSettings();
+  }
+}
+function disconnectSync() {
+  if (!confirm('이 기기의 동기화를 끌까요?\n이 기기에 있는 단어는 그대로 남고, GitHub에 저장된 데이터도 지워지지 않아요.')) return;
+  clearTimeout(syncTimer);
+  sync = {}; saveSync(); dirty = false; connectMsg = '';
+  setSyncState('off');
+  renderSettings();
+  toast('이 기기의 동기화를 껐어요');
+}
+
+function renderSyncPanel() {
+  const el = $('#syncPanel'); if (!el) return;
+  if (!sync.token || connecting) {
+    el.innerHTML = `
+      <div class="panel">
+        <div class="howto">
+          <p class="lead-in">PC와 휴대폰에 같은 GitHub 토큰을 넣으면, 어느 쪽에서 고쳐도 단어와 학습 기록이 서로 맞춰져요. 데이터는 내 GitHub 계정의 비밀 Gist에 저장돼요.</p>
+          <ol>
+            <li><a href="${TOKEN_URL}" target="_blank" rel="noopener">GitHub 토큰 만들기</a>를 여세요. <b>gist</b>만 체크된 채로 열려요.</li>
+            <li><b>Expiration</b>(만료 기간)을 고르세요. <b>No expiration</b>처럼 길게 잡으면 다시 만들 일이 없어요.</li>
+            <li>맨 아래 <b>Generate token</b>을 누르고, <b>ghp_</b>로 시작하는 토큰을 복사해 아래에 붙여넣으세요.</li>
+          </ol>
+        </div>
+        <form class="token-row" id="tokenForm">
+          <input id="tokenInput" type="password" placeholder="ghp_로 시작하는 토큰" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="GitHub 토큰" ${connecting ? 'disabled' : ''}>
+          <button type="submit" class="btn primary" ${connecting ? 'disabled' : ''}>${connecting ? '연결 중…' : '연결'}</button>
+        </form>
+        ${connectMsg ? `<p class="sync-err" role="alert">${esc(connectMsg)}</p>` : ''}
+      </div>
+      <p class="small">토큰은 이 기기에만 저장되고, Gist 말고는 GitHub 계정에 손댈 수 없어요. GitHub은 토큰을 다시 보여 주지 않으니, 다른 기기에 넣을 때까지 잘 보관해 두세요.</p>`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="panel">
+      <div class="prow">
+        <span class="sync-dot ${syncState}">${syncIconSVG(syncState)}</span>
+        <div class="grow"><div class="name">GitHub @${esc(sync.login || '')}</div>
+          <div class="sub ${syncState === 'error' ? 'err' : ''}">${esc(syncStatusText())}</div></div>
+        <button type="button" class="link" data-act="syncnow" ${syncState === 'busy' ? 'disabled' : ''}>지금 동기화</button>
+      </div>
+      <button type="button" class="action" data-act="copytoken">${ICON.copy}다른 기기에 넣을 토큰 복사</button>
+      <button type="button" class="action danger" data-act="disconnect">${ICON.unlink}이 기기의 동기화 끄기</button>
+    </div>
+    <p class="small">${sync.fatal
+      ? "'이 기기의 동기화 끄기'를 누른 뒤, 새 토큰으로 다시 연결해 주세요."
+      : '다른 기기에서 같은 토큰으로 연결하면 양쪽 단어가 합쳐져요. 앱을 열 때와 단어를 고친 뒤 몇 초 안에 알아서 맞춰지고, 인터넷이 없을 때 고친 것도 나중에 올라가요.'}</p>`;
 }
 
 /* ───────── 이벤트 연결 ───────── */
@@ -875,7 +1250,7 @@ $('#view-settings').addEventListener('click', e => {
   if (ren) {
     const k = deckById(ren.dataset.deckRename); if (!k) return;
     const name = (prompt('단어장 이름', k.name) || '').trim();
-    if (name) { k.name = name.slice(0, 40); save(); renderSettings(); }
+    if (name && name !== k.name) { k.name = name.slice(0, 40); k.updated = Date.now(); commit(); renderSettings(); }
     return;
   }
   const del = e.target.closest('[data-deck-del]');
@@ -884,43 +1259,82 @@ $('#view-settings').addEventListener('click', e => {
     if (db.decks.length === 1) { toast('단어장은 하나 이상 있어야 해요'); return; }
     const n = db.words.filter(w => w.deck === k.id).length;
     if (!confirm(n ? `'${k.name}' 단어장과 단어 ${n}개를 지울까요?\n지운 뒤에는 되돌릴 수 없어요.` : `'${k.name}' 단어장을 지울까요?`)) return;
+    const now = Date.now();
+    db.words.filter(w => w.deck === k.id).forEach(w => { db.delW[w.id] = now; });
+    db.delD[k.id] = now;
     db.decks = db.decks.filter(x => x.id !== k.id);
     db.words = db.words.filter(w => w.deck !== k.id);
     if (S().deck === k.id) S().deck = 'all';
-    save(); renderSettings(); toast(`'${k.name}' 단어장을 지웠어요`);
+    commit(); renderSettings(); toast(`'${k.name}' 단어장을 지웠어요`);
     return;
   }
   const a = e.target.closest('[data-act]'); if (!a) return;
   switch (a.dataset.act) {
     case 'newdeck': { const k = newDeck(); if (k) { renderSettings(); toast(`'${k.name}' 단어장을 만들었어요`); } break; }
     case 'export': exportBackup(); break;
+    case 'syncnow': syncNow({ manual: true }); break;
+    case 'disconnect': disconnectSync(); break;
+    case 'copytoken': copyText(sync.token || '').then(() => toast('토큰을 복사했어요. 내 기기에만 붙여넣으세요.')); break;
     case 'import': $('#importFile').click(); break;
     case 'copyall': copyAll(); break;
     case 'install': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; renderSettings(); }); } break;
     case 'rmsamples': {
-      const before = db.words.length;
-      db.words = db.words.filter(w => !SAMPLE.some(([en, ko]) => en === w.en && ko === w.ko));
-      save(); renderSettings(); toast(`예시 단어 ${before - db.words.length}개를 지웠어요`); break;
+      const isSample = w => SAMPLE.some(([en, ko]) => en === w.en && ko === w.ko);
+      const gone = db.words.filter(isSample), now = Date.now();
+      gone.forEach(w => { db.delW[w.id] = now; });
+      db.words = db.words.filter(w => !isSample(w));
+      commit(); renderSettings(); toast(`예시 단어 ${gone.length}개를 지웠어요`); break;
     }
     case 'resetstats':
       if (!confirm('맞힌 횟수, 외운 단어 표시 같은 학습 기록을 모두 지울까요? 단어는 그대로 남아요.')) return;
-      db.words.forEach(w => { w.right = 0; w.wrong = 0; w.streak = 0; w.last = null; });
-      save(); renderSettings(); toast('학습 기록을 지웠어요'); break;
+      { const now = Date.now(); db.words.forEach(w => { w.right = 0; w.wrong = 0; w.streak = 0; w.last = null; w.studied = now; }); }
+      commit(); renderSettings(); toast('학습 기록을 지웠어요'); break;
     case 'wipe':
-      if (!confirm(`단어 ${db.words.length}개와 모든 학습 기록을 지울까요?\n지운 뒤에는 되돌릴 수 없어요. 먼저 백업 파일을 저장해 두는 걸 권해요.`)) return;
-      db = freshDB(); save(); session = null; revealed.clear(); renderSettings(); toast('모두 지웠어요'); break;
+      if (!confirm(`단어 ${db.words.length}개와 모든 학습 기록을 지울까요?${sync.token ? '\n동기화된 다른 기기에서도 지워져요.' : ''}\n지운 뒤에는 되돌릴 수 없어요. 먼저 백업 파일을 저장해 두는 걸 권해요.`)) return;
+      {
+        const now = Date.now(), fresh = freshDB();
+        Object.assign(fresh.delW, db.delW, Object.fromEntries(db.words.map(w => [w.id, now])));
+        Object.assign(fresh.delD, db.delD, Object.fromEntries(db.decks.map(k => [k.id, now])));
+        fresh.decks[0].updated = now + 1; // 지움 표시보다 새 기본 단어장이 나중
+        db = fresh;
+      }
+      commit(); session = null; revealed.clear(); renderSettings(); toast('모두 지웠어요'); break;
   }
 });
 $('#view-settings').addEventListener('change', e => {
   if (e.target.id === 'autoSpeak') { S().autoSpeak = e.target.checked; save(); if (e.target.checked) speak('Hello'); }
 });
+$('#view-settings').addEventListener('submit', e => {
+  if (e.target.id !== 'tokenForm') return;
+  e.preventDefault();
+  connectSync($('#tokenInput').value);
+});
 $('#importFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
 
 // 다른 탭에서 바뀐 내용 반영
-window.addEventListener('storage', e => { if (e.key === KEY) { db = load(); setTab(tab); } });
+window.addEventListener('storage', e => {
+  if (e.key === KEY) { db = load(); afterRemoteChange(); }
+  if (e.key === SYNC_KEY) { try { sync = JSON.parse(e.newValue) || {}; } catch (er) { sync = {}; } setSyncState(sync.token ? 'idle' : 'off'); }
+});
+
+// 자동 동기화: 앱을 다시 볼 때, 인터넷이 다시 될 때, 앱을 닫기 전
+document.addEventListener('visibilitychange', () => {
+  if (!sync.token) return;
+  if (document.visibilityState === 'visible') { if (dirty || Date.now() - (sync.lastSync || 0) > 15000) syncNow(); }
+  else if (dirty) syncNow();
+});
+window.addEventListener('online', () => { if (sync.token) syncNow(); });
+window.addEventListener('offline', () => { if (sync.token) setSyncState('offline'); });
+$('#syncBtn').addEventListener('click', () => {
+  if (syncState === 'error') { setTab('settings'); setTimeout(() => $('#syncHead') && $('#syncHead').scrollIntoView({ block: 'start' }), 50); }
+  else syncNow({ manual: true });
+});
+setInterval(() => { if (sync.token && syncState === 'idle') setSyncState('idle'); }, 30000); // '몇 분 전' 갱신
 
 /* ───────── 시작 ───────── */
 setTab('list');
+setSyncState(sync.token ? (sync.fatal ? 'error' : 'idle') : 'off');
+if (sync.token && !sync.fatal) syncNow();
 
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* 미리보기 등에서는 무시 */ }); });
