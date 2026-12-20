@@ -1,7 +1,7 @@
 /* 오프라인에서도 열리도록 앱 파일을 저장해 둡니다.
    인터넷이 되면 항상 서버의 최신 파일을 먼저 쓰고, 안 되면(또는 3.5초 넘게 느리면) 저장해 둔 파일을 씁니다.
    앱을 고친 뒤에는 VERSION을 app.js의 APP_VERSION과 같은 숫자로 올려 주세요. */
-const VERSION = 'v1.2.1';
+const VERSION = 'v1.3.1';
 const CACHE = 'redsheet-voca-' + VERSION;
 const ASSETS = [
   './',
